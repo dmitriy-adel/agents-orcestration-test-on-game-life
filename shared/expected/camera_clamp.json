@@ -1,0 +1,39 @@
+{
+  "events": [],
+  "final": {
+    "camera": {
+      "x": -3040,
+      "y": 608
+    },
+    "cells": [],
+    "created": 0,
+    "died": 0,
+    "epochs": 0,
+    "instances": []
+  },
+  "scenario": "camera_clamp",
+  "snapshots": {
+    "bottom_left": {
+      "camera": {
+        "x": -3040,
+        "y": 608
+      },
+      "cells": [],
+      "created": 0,
+      "died": 0,
+      "epochs": 0,
+      "instances": []
+    },
+    "top_right": {
+      "camera": {
+        "x": 864,
+        "y": -2240
+      },
+      "cells": [],
+      "created": 0,
+      "died": 0,
+      "epochs": 0,
+      "instances": []
+    }
+  }
+}

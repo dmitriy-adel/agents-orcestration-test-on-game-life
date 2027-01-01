@@ -1,0 +1,55 @@
+{
+  "name": "blinker_osc",
+  "description": "???????: ????? ??? ? ??????????? ???????????? ? ????????.",
+  "ops": [
+    {
+      "op": "set_cells",
+      "cells": [
+        [
+          50,
+          50
+        ],
+        [
+          51,
+          50
+        ],
+        [
+          52,
+          50
+        ]
+      ]
+    },
+    {
+      "op": "step",
+      "count": 1
+    },
+    {
+      "op": "snapshot",
+      "label": "t1"
+    },
+    {
+      "op": "step",
+      "count": 1
+    },
+    {
+      "op": "snapshot",
+      "label": "t2"
+    },
+    {
+      "op": "step",
+      "count": 1
+    },
+    {
+      "op": "snapshot",
+      "label": "t3"
+    },
+    {
+      "op": "step",
+      "count": 1
+    },
+    {
+      "op": "snapshot",
+      "label": "t4"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "name": "created_after_start",
+  "description": "??????, ????????? ????? ?????? ???? (?? 5-? ????? ?? ?????????).",
+  "ops": [
+    {
+      "op": "step",
+      "count": 5
+    },
+    {
+      "op": "snapshot",
+      "label": "before"
+    },
+    {
+      "op": "set_cells",
+      "cells": [
+        [
+          30,
+          30
+        ],
+        [
+          31,
+          30
+        ],
+        [
+          30,
+          31
+        ],
+        [
+          31,
+          31
+        ]
+      ]
+    },
+    {
+      "op": "step",
+      "count": 1
+    },
+    {
+      "op": "snapshot",
+      "label": "after"
+    }
+  ]
+}
