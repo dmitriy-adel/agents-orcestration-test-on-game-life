@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
 """Life reference oracle and generator of shared catalog / expected test data.
 
+SPEC v2.0 (D04): black-and-white UI, infinite auto-expanding world, zoom by
+mouse wheel, pause, creation log in the top-right corner, fireworks from the
+bottom corners, reduced test set.
+
 Owner: Life lead. Python 3 standard library only.
 
 Usage:
   python shared/reference/life_ref.py generate   # rebuild shared/catalog.json and shared/expected/*.json
   python shared/reference/life_ref.py check <scenario.json>   # run one scenario, print JSON result
 
-The reference model follows docs/life/SPEC.md exactly. Do not change this file
-or the shared data from a worker workspace; ask the lead instead.
+Do not change this file or the shared data from a worker workspace; ask the
+lead instead.
 """
 from __future__ import annotations
 
 import json
 import math
 import sys
-from collections import Counter, deque
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,23 +29,18 @@ EXPECTED_DIR = SHARED / "expected"
 CATALOG_PATH = SHARED / "catalog.json"
 
 # ---------------------------------------------------------------- constants
-WORLD_W = 200
-WORLD_H = 150
 CELL = 16
 VIEW_W = 1024
 VIEW_H = 768
 TICK_MS = 200
-CAMERA_START = (-1088, -816)
-CAMERA_MIN_X = -(WORLD_W * CELL) + 160  # -3040
-CAMERA_MAX_X = VIEW_W - 160              # 864
-CAMERA_MIN_Y = -(WORLD_H * CELL) + 160  # -2240
-CAMERA_MAX_Y = VIEW_H - 160              # 608
+ZOOM_LEVELS = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0)
+ZOOM_DEFAULT = 1.0
+CAMERA_START = (512.0, 384.0)  # world pixel (0,0) on screen; world cell (0,0) top-left
 BRUSH_RADIUS = 1
 BRUSH_STEP_PX = 2
 FIREWORK_AGE = 101
 
 # ---------------------------------------------------------------- catalog
-# id, Russian display name, kind, period, canonical phases (normalized).
 FIGURES = [
     ("beacon", "Маяк", "oscillator", 2, [
         ((0, 0), (0, 1), (1, 0), (1, 1), (2, 2), (2, 3), (3, 2), (3, 3)),
@@ -84,7 +83,7 @@ def d4_variants(cells):
 
 
 def life_step(cells):
-    """Conway B3/S23, unbounded dead outside."""
+    """Conway B3/S23 on an unbounded grid."""
     alive = set(cells)
     cnt = Counter()
     for x, y in alive:
@@ -140,7 +139,6 @@ class Catalog:
         return self.figures[fid]["name"]
 
 
-# ---------------------------------------------------------------- engine
 TYPE_ORDER = {"created": 0, "died": 1, "firework": 2}
 
 
@@ -151,21 +149,22 @@ class Engine:
         self.epochs = 0
         self.created = 0
         self.died = 0
-        self.instances = []  # dicts: figure, age, cells(set), x, y
+        self.instances = []
         self.events = []
         self.cam_x, self.cam_y = CAMERA_START
+        self.zoom = ZOOM_DEFAULT
+        self.paused = False
 
-    # --- manual edits
+    # --- manual edits: infinite world, no boundaries
     def paint_cell(self, wx, wy):
         for dx in range(-BRUSH_RADIUS, BRUSH_RADIUS + 1):
             for dy in range(-BRUSH_RADIUS, BRUSH_RADIUS + 1):
-                x, y = wx + dx, wy + dy
-                if 0 <= x < WORLD_W and 0 <= y < WORLD_H:
-                    self.cells.add((x, y))
+                self.cells.add((wx + dx, wy + dy))
 
     def paint_screen_point(self, sx, sy):
-        wx = math.floor((sx - self.cam_x) / CELL)
-        wy = math.floor((sy - self.cam_y) / CELL)
+        scale = CELL * self.zoom
+        wx = math.floor((sx - self.cam_x) / scale)
+        wy = math.floor((sy - self.cam_y) / scale)
         self.paint_cell(wx, wy)
 
     def stroke(self, points):
@@ -182,18 +181,30 @@ class Engine:
             px, py = qx, qy
 
     def pan(self, dx, dy):
-        self.cam_x = min(max(self.cam_x + dx, CAMERA_MIN_X), CAMERA_MAX_X)
-        self.cam_y = min(max(self.cam_y + dy, CAMERA_MIN_Y), CAMERA_MAX_Y)
+        self.cam_x += dx
+        self.cam_y += dy
+
+    def zoom_at(self, steps, sx, sy):
+        if steps == 0:
+            return
+        idx = min(range(len(ZOOM_LEVELS)), key=lambda i: abs(ZOOM_LEVELS[i] - self.zoom))
+        sign = 1 if steps > 0 else -1
+        for _ in range(abs(int(steps))):
+            ni = min(max(idx + sign, 0), len(ZOOM_LEVELS) - 1)
+            if ni == idx:
+                continue
+            wpx = (sx - self.cam_x) / self.zoom
+            wpy = (sy - self.cam_y) / self.zoom
+            idx = ni
+            self.zoom = ZOOM_LEVELS[idx]
+            self.cam_x = sx - wpx * self.zoom
+            self.cam_y = sy - wpy * self.zoom
+
+    def set_paused(self, value):
+        self.paused = bool(value)
 
     # --- simulation
     def _recognized(self):
-        """Isolated recognised placements: (frozenset(cells), figure, x, y).
-
-        A placement (figure variant V at x,y) is recognised when every cell of V
-        is alive and every 8-neighbour of V outside V is dead. Recognised
-        placements are pairwise non-adjacent by construction; a conflict is a
-        data error and raises.
-        """
         live = self.cells
         found = {}
         for fid, fig in self.catalog.figures.items():
@@ -221,7 +232,6 @@ class Engine:
                     if key in found and found[key] != (fid, x, y):
                         raise SystemExit(f"ambiguous recognition at {x},{y}")
                     found[key] = (fid, x, y)
-        # sanity: placements must not share live cells
         seen_cells = set()
         for cells, (fid, x, y) in found.items():
             if seen_cells & cells:
@@ -230,23 +240,19 @@ class Engine:
         return [(cells, fid, x, y) for cells, (fid, x, y) in found.items()]
 
     def step(self, count=1):
+        if self.paused:
+            return
         for _ in range(count):
             self._one_step()
 
     def _one_step(self):
-        self.cells = {
-            (x, y)
-            for x, y in life_step(self.cells)
-            if 0 <= x < WORLD_W and 0 <= y < WORLD_H
-        }
+        self.cells = life_step(self.cells)
         self.epochs += 1
         epoch = self.epochs
 
-        # 1. recognised isolated placements
         matched = self._recognized()
         matched_by_cells = {cells: (fid, x, y) for cells, fid, x, y in matched}
 
-        # 2. continue tracked instances: exact evolved cell set == recognised placement
         claimed = set()
         survivors = []
         events = []
@@ -277,7 +283,6 @@ class Engine:
                     "age": inst["age"], "x": inst["x"], "y": inst["y"],
                 })
 
-        # 3. new recognised placements not claimed by a predecessor
         for cells, fid, px, py in matched:
             if cells in claimed:
                 continue
@@ -309,7 +314,12 @@ class Engine:
                 {"figure": i["figure"], "age": i["age"], "x": i["x"], "y": i["y"]}
                 for i in self.instances
             ],
-            "camera": {"x": self.cam_x, "y": self.cam_y},
+            "camera": {
+                "x": round(self.cam_x, 3),
+                "y": round(self.cam_y, 3),
+                "zoom": self.zoom,
+            },
+            "paused": self.paused,
         }
 
 
@@ -324,7 +334,11 @@ def run_scenario(catalog, scenario):
         elif kind == "stroke":
             eng.stroke([(float(x), float(y)) for x, y in op["points"]])
         elif kind == "pan":
-            eng.pan(int(op["dx"]), int(op["dy"]))
+            eng.pan(float(op["dx"]), float(op["dy"]))
+        elif kind == "zoom":
+            eng.zoom_at(int(op["delta"]), float(op["x"]), float(op["y"]))
+        elif kind == "set_paused":
+            eng.set_paused(bool(op["value"]))
         elif kind == "step":
             eng.step(int(op.get("count", 1)))
         elif kind == "snapshot":
