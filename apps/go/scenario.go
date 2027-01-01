@@ -16,8 +16,12 @@ type ScenarioOp struct {
 	Op     string       `json:"op"`
 	Cells  [][2]float64 `json:"cells"`
 	Points [][2]float64 `json:"points"`
-	DX     int          `json:"dx"`
-	DY     int          `json:"dy"`
+	DX     float64      `json:"dx"`
+	DY     float64      `json:"dy"`
+	Delta  int          `json:"delta"`
+	X      float64      `json:"x"`
+	Y      float64      `json:"y"`
+	Value  bool         `json:"value"`
 	Count  *int         `json:"count"`
 	Label  string       `json:"label"`
 }
@@ -41,13 +45,14 @@ func RunScenario(cat *Catalog, scenario Scenario) (*Result, error) {
 			eng.Stroke(op.Points)
 		case "pan":
 			eng.Pan(op.DX, op.DY)
+		case "zoom":
+			eng.ZoomAt(op.Delta, op.X, op.Y)
+		case "set_paused":
+			eng.SetPaused(op.Value)
 		case "step":
 			count := 1
 			if op.Count != nil {
 				count = *op.Count
-			}
-			if count < 0 {
-				return nil, fmt.Errorf("op %d: negative step count %d", i, count)
 			}
 			eng.Step(count)
 		case "snapshot":

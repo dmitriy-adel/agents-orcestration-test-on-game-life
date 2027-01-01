@@ -6,24 +6,22 @@ import (
 )
 
 const (
-	WorldW = 200
-	WorldH = 150
 	Cell   = 16
 	ViewW  = 1024
 	ViewH  = 768
 	TickMs = 200
 
-	CameraStartX = -1088
-	CameraStartY = -816
-	CameraMinX   = -(WorldW * Cell) + 160 // -3040
-	CameraMaxX   = ViewW - 160            // 864
-	CameraMinY   = -(WorldH * Cell) + 160 // -2240
-	CameraMaxY   = ViewH - 160            // 608
+	CameraStartX = 512.0
+	CameraStartY = 384.0
+	ZoomDefault  = 1.0
 
 	BrushRadius = 1
 	BrushStepPx = 2.0
 	FireworkAge = 101
 )
+
+// ZoomLevels are the discrete mouse-wheel zoom steps from SPEC v2.
+var ZoomLevels = []float64{0.5, 0.75, 1.0, 1.5, 2.0, 3.0}
 
 // Instance is a currently tracked recognised figure.
 type Instance struct {
@@ -51,11 +49,10 @@ type Placement struct {
 }
 
 // Engine is the pure deterministic Life core shared by the window and --check.
+// The world is an unbounded, sparse map of live cells.
 type Engine struct {
 	cat   *Catalog
-	cells []bool // dense world grid, index y*WorldW+x
-	next  []bool
-	count []uint8
+	cells map[Point]bool
 
 	Epochs    int
 	Created   int
@@ -63,62 +60,54 @@ type Engine struct {
 	Instances []Instance
 	Events    []Event
 
-	CamX int
-	CamY int
+	CamX, CamY float64
+	Zoom       float64
+	Paused     bool
 }
 
 func NewEngine(cat *Catalog) *Engine {
 	return &Engine{
 		cat:       cat,
-		cells:     make([]bool, WorldW*WorldH),
-		next:      make([]bool, WorldW*WorldH),
-		count:     make([]uint8, WorldW*WorldH),
+		cells:     make(map[Point]bool),
 		Instances: make([]Instance, 0),
 		Events:    make([]Event, 0),
 		CamX:      CameraStartX,
 		CamY:      CameraStartY,
+		Zoom:      ZoomDefault,
 	}
 }
 
-// SetCells makes the listed cells alive, ignoring coordinates outside the world.
+// SetCells makes the listed cells alive anywhere on the infinite plane.
 func (e *Engine) SetCells(cells [][2]float64) {
 	for _, c := range cells {
-		x, y := int(c[0]), int(c[1])
-		if x >= 0 && x < WorldW && y >= 0 && y < WorldH {
-			e.cells[y*WorldW+x] = true
-		}
+		e.cells[Point{X: int(c[0]), Y: int(c[1])}] = true
 	}
 }
 
 // IsAlive reports whether a world cell is alive.
 func (e *Engine) IsAlive(wx, wy int) bool {
-	if wx < 0 || wx >= WorldW || wy < 0 || wy >= WorldH {
-		return false
-	}
-	return e.cells[wy*WorldW+wx]
+	return e.cells[Point{X: wx, Y: wy}]
 }
 
-// PaintCell makes the 3x3 neighborhood around (wx, wy) alive, clipped to the world.
+// PaintCell makes the 3x3 neighborhood around (wx, wy) alive; there are no borders.
 func (e *Engine) PaintCell(wx, wy int) {
 	for dx := -BrushRadius; dx <= BrushRadius; dx++ {
 		for dy := -BrushRadius; dy <= BrushRadius; dy++ {
-			x, y := wx+dx, wy+dy
-			if x >= 0 && x < WorldW && y >= 0 && y < WorldH {
-				e.cells[y*WorldW+x] = true
-			}
+			e.cells[Point{X: wx + dx, Y: wy + dy}] = true
 		}
 	}
 }
 
 // PaintScreenPoint paints the cell under the logical screen point.
 func (e *Engine) PaintScreenPoint(sx, sy float64) {
-	wx := int(math.Floor((sx - float64(e.CamX)) / float64(Cell)))
-	wy := int(math.Floor((sy - float64(e.CamY)) / float64(Cell)))
+	scale := float64(Cell) * e.Zoom
+	wx := int(math.Floor((sx - e.CamX) / scale))
+	wy := int(math.Floor((sy - e.CamY) / scale))
 	e.PaintCell(wx, wy)
 }
 
 // Stroke paints a left-button stroke through the screen points, interpolating
-// each segment with steps of at most BrushStepPx pixels.
+// each segment with steps of at most BrushStepPx screen pixels.
 func (e *Engine) Stroke(points [][2]float64) {
 	if len(points) == 0 {
 		return
@@ -138,73 +127,72 @@ func (e *Engine) Stroke(points [][2]float64) {
 	}
 }
 
-// Pan moves the camera by (dx, dy) and clamps it to the world bounds.
-func (e *Engine) Pan(dx, dy int) {
-	e.CamX = clampInt(e.CamX+dx, CameraMinX, CameraMaxX)
-	e.CamY = clampInt(e.CamY+dy, CameraMinY, CameraMaxY)
+// Pan moves the camera without any bounds.
+func (e *Engine) Pan(dx, dy float64) {
+	e.CamX += dx
+	e.CamY += dy
 }
 
-func clampInt(v, lo, hi int) int {
-	if v < lo {
-		return lo
+// ZoomAt zooms by the given number of wheel steps around screen point (sx, sy).
+// Positive delta zooms in (up), negative zooms out (down).
+func (e *Engine) ZoomAt(steps int, sx, sy float64) {
+	if steps == 0 {
+		return
 	}
-	if v > hi {
-		return hi
+	idx := 0
+	best := math.Inf(1)
+	for i, z := range ZoomLevels {
+		if d := math.Abs(z - e.Zoom); d < best {
+			best = d
+			idx = i
+		}
 	}
-	return v
+	sign := 1
+	if steps < 0 {
+		sign = -1
+	}
+	n := steps
+	if n < 0 {
+		n = -n
+	}
+	for i := 0; i < n; i++ {
+		ni := idx + sign
+		if ni < 0 {
+			ni = 0
+		}
+		if ni >= len(ZoomLevels) {
+			ni = len(ZoomLevels) - 1
+		}
+		if ni == idx {
+			continue
+		}
+		wpx := (sx - e.CamX) / e.Zoom
+		wpy := (sy - e.CamY) / e.Zoom
+		idx = ni
+		e.Zoom = ZoomLevels[idx]
+		e.CamX = sx - wpx*e.Zoom
+		e.CamY = sy - wpy*e.Zoom
+	}
 }
 
-// Step advances the simulation by count generations.
+func (e *Engine) SetPaused(value bool) {
+	e.Paused = value
+}
+
+// Step advances the simulation by count generations; on pause it is a no-op.
 func (e *Engine) Step(count int) {
+	if e.Paused {
+		return
+	}
 	for i := 0; i < count; i++ {
 		e.oneStep()
 	}
 }
 
-func (e *Engine) stepWorld() {
-	clear(e.count)
-	for y := 0; y < WorldH; y++ {
-		row := y * WorldW
-		for x := 0; x < WorldW; x++ {
-			if !e.cells[row+x] {
-				continue
-			}
-			for dy := -1; dy <= 1; dy++ {
-				ny := y + dy
-				if ny < 0 || ny >= WorldH {
-					continue
-				}
-				for dx := -1; dx <= 1; dx++ {
-					if dx == 0 && dy == 0 {
-						continue
-					}
-					nx := x + dx
-					if nx < 0 || nx >= WorldW {
-						continue
-					}
-					e.count[ny*WorldW+nx]++
-				}
-			}
-		}
-	}
-	clear(e.next)
-	for i := range e.cells {
-		n := e.count[i]
-		if n == 3 || (n == 2 && e.cells[i]) {
-			e.next[i] = true
-		}
-	}
-	e.cells, e.next = e.next, e.cells
-}
-
-// lifeStepCells evolves an isolated set of cells with Conway B3/S23.
-func lifeStepCells(cells []Point) []Point {
-	alive := make(map[Point]bool, len(cells))
-	for _, p := range cells {
-		alive[p] = true
-	}
-	counts := make(map[Point]int, len(cells)*8)
-	for _, p := range cells {
+// lifeStepMap applies Conway B3/S23 to a sparse unbounded set of live cells.
+func lifeStepMap(alive map[Point]bool) map[Point]bool {
+	counts := make(map[Point]uint8, len(alive)*8)
+	for p := range alive {
 		for dx := -1; dx <= 1; dx++ {
 			for dy := -1; dy <= 1; dy++ {
 				if dx == 0 && dy == 0 {
@@ -214,62 +202,85 @@ func lifeStepCells(cells []Point) []Point {
 			}
 		}
 	}
-	out := make([]Point, 0, len(cells))
+	next := make(map[Point]bool, len(alive))
 	for p, n := range counts {
 		if n == 3 || (n == 2 && alive[p]) {
-			out = append(out, p)
+			next[p] = true
 		}
+	}
+	return next
+}
+
+// lifeStepCells evolves an isolated set of cells with Conway B3/S23.
+func lifeStepCells(cells []Point) []Point {
+	alive := make(map[Point]bool, len(cells))
+	for _, p := range cells {
+		alive[p] = true
+	}
+	next := lifeStepMap(alive)
+	out := make([]Point, 0, len(next))
+	for p := range next {
+		out = append(out, p)
 	}
 	sortPoints(out)
 	return out
 }
 
-// recognized finds all isolated catalog placements in the current world.
+// recognized finds all isolated catalog placements anywhere on the infinite world.
 func (e *Engine) recognized() []Placement {
-	var found []Placement
+	found := make([]Placement, 0)
+	foundKeys := make(map[string]bool)
 	for vi := range e.cat.Variants {
 		v := &e.cat.Variants[vi]
-		for y := 0; y+v.MaxY < WorldH; y++ {
-			for x := 0; x+v.MaxX < WorldW; x++ {
-				ok := true
-				for _, c := range v.Cells {
-					if !e.cells[(y+c.Y)*WorldW+x+c.X] {
-						ok = false
-						break
-					}
-				}
-				if !ok {
-					continue
-				}
-				for _, n := range v.Isolation {
-					nx, ny := x+n.X, y+n.Y
-					if nx >= 0 && nx < WorldW && ny >= 0 && ny < WorldH && e.cells[ny*WorldW+nx] {
-						ok = false
-						break
-					}
-				}
-				if !ok {
-					continue
-				}
-				cells := make([]Point, len(v.Cells))
-				for i, c := range v.Cells {
-					cells[i] = Point{X: x + c.X, Y: y + c.Y}
-				}
-				found = append(found, Placement{
-					Figure: v.Figure,
-					X:      x,
-					Y:      y,
-					Cells:  cells,
-					Key:    placementKey(Point{X: x, Y: y}, v.Cells),
-				})
+		candidates := make(map[Point]bool)
+		for p := range e.cells {
+			for _, c := range v.Cells {
+				candidates[Point{X: p.X - c.X, Y: p.Y - c.Y}] = true
 			}
+		}
+		for anchor := range candidates {
+			ok := true
+			for _, c := range v.Cells {
+				if !e.cells[Point{X: anchor.X + c.X, Y: anchor.Y + c.Y}] {
+					ok = false
+					break
+				}
+			}
+			if !ok {
+				continue
+			}
+			for _, n := range v.Isolation {
+				if e.cells[Point{X: anchor.X + n.X, Y: anchor.Y + n.Y}] {
+					ok = false
+					break
+				}
+			}
+			if !ok {
+				continue
+			}
+			key := placementKey(anchor, v.Cells)
+			if foundKeys[key] {
+				continue
+			}
+			foundKeys[key] = true
+			cells := make([]Point, len(v.Cells))
+			for i, c := range v.Cells {
+				cells[i] = Point{X: anchor.X + c.X, Y: anchor.Y + c.Y}
+			}
+			found = append(found, Placement{
+				Figure: v.Figure,
+				X:      anchor.X,
+				Y:      anchor.Y,
+				Cells:  cells,
+				Key:    key,
+			})
 		}
 	}
 	return found
 }
 
 func (e *Engine) oneStep() {
-	e.stepWorld()
+	e.cells = lifeStepMap(e.cells)
 	e.Epochs++
 	epoch := e.Epochs
 
@@ -398,6 +409,7 @@ type StateSnapshot struct {
 	Died      int            `json:"died"`
 	Instances []InstanceJSON `json:"instances"`
 	Camera    CameraJSON     `json:"camera"`
+	Paused    bool           `json:"paused"`
 }
 
 type InstanceJSON struct {
@@ -408,19 +420,29 @@ type InstanceJSON struct {
 }
 
 type CameraJSON struct {
-	X int `json:"x"`
-	Y int `json:"y"`
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+func round3(v float64) float64 {
+	r := math.Round(v*1000) / 1000
+	if r == 0 {
+		return 0
+	}
+	return r
 }
 
 // State returns the current engine state in the contract format.
 func (e *Engine) State() StateSnapshot {
-	cells := make([][2]int, 0)
-	for x := 0; x < WorldW; x++ {
-		for y := 0; y < WorldH; y++ {
-			if e.cells[y*WorldW+x] {
-				cells = append(cells, [2]int{x, y})
-			}
-		}
+	pts := make([]Point, 0, len(e.cells))
+	for p := range e.cells {
+		pts = append(pts, p)
+	}
+	sortPoints(pts)
+	cells := make([][2]int, len(pts))
+	for i, p := range pts {
+		cells[i] = [2]int{p.X, p.Y}
 	}
 	insts := make([]InstanceJSON, len(e.Instances))
 	for i, inst := range e.Instances {
@@ -432,7 +454,12 @@ func (e *Engine) State() StateSnapshot {
 		Created:   e.Created,
 		Died:      e.Died,
 		Instances: insts,
-		Camera:    CameraJSON{X: e.CamX, Y: e.CamY},
+		Camera: CameraJSON{
+			X:    round3(e.CamX),
+			Y:    round3(e.CamY),
+			Zoom: e.Zoom,
+		},
+		Paused: e.Paused,
 	}
 }
 
