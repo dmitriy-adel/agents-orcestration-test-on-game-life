@@ -1,4 +1,4 @@
-"""Life — Conway's Game of Life, Python/tkinter implementation.
+"""Life v2 — Conway's Game of Life, Python/tkinter implementation.
 
 Usage:
   python apps/python/main.py
@@ -17,21 +17,22 @@ if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
 from core import (  # noqa: E402
-    CAMERA_MIN_X, CAMERA_MAX_X, CAMERA_MIN_Y, CAMERA_MAX_Y, CELL,
-    TICK_MS, VIEW_H, VIEW_W, WORLD_H, WORLD_W, Catalog, Engine, run_scenario,
+    CELL, TICK_MS, VIEW_H, VIEW_W, Catalog, Engine, run_scenario,
 )
 
 BG = "#000000"
-GRID = "#12301F"
-ALIVE = "#00E676"
-HUD_FG = "#FFFFFF"
-FIREWORK_FG = "#FFCC00"
-PALETTE = ["#FF3B30", "#FFCC00", "#34C759", "#00C7BE", "#5AC8FA", "#AF52DE", "#FF9500"]
+GRID = "#262626"
+ALIVE = "#FFFFFF"
+FG = "#FFFFFF"
+PALETTE = ["#FFFFFF", "#D9D9D9", "#B3B3B3", "#8C8C8C", "#666666"]
 FIREWORK_DURATION = 3.0
 FIREWORK_PARTICLES = 28
-FIREWORK_LEFT = (24, 384)
-FIREWORK_RIGHT = (1000, 384)
+FIREWORK_LEFT = (24, 744)
+FIREWORK_RIGHT = (1000, 744)
 GOLDEN = 0.6180339887
+JOURNAL_MAX = 10
+JOURNAL_FONT = ("Consolas", 10)
+HUD_FONT = ("Consolas", 12)
 
 
 def parse_args(argv):
@@ -98,18 +99,18 @@ class LifeApp:
 
         # firework animations: list of dicts {figure, epoch, start}
         self.fireworks = []
-        self._active_fireworks = []
+        # created journal entries: list of (epoch, figure_id)
+        self.created_log = []
+        self._journal_signature = None
         self._hud_text = ""
+        self._paused_at = None
 
-        # canvas item ids
-        self._grid_items = []
-        self._cell_items = []
-        self._firework_items = []
-        self._hud_panel = self.canvas.create_rectangle(
-            0, 0, VIEW_W, 44, fill=BG, outline="", tags=("hud",))
+        self.canvas.create_rectangle(
+            0, 0, VIEW_W, 44, fill=BG, outline="",
+            tags=("hud", "hud_panel"))
         self._hud_id = self.canvas.create_text(
-            16, 12, anchor="nw", fill=HUD_FG, font=("Consolas", 12), text="",
-            tags=("hud",))
+            16, 12, anchor="nw", fill=FG, font=HUD_FONT, text="",
+            tags=("hud", "hud_text"))
 
         self.canvas.bind("<Button-1>", self._on_left_press)
         self.canvas.bind("<B1-Motion>", self._on_left_motion)
@@ -117,86 +118,103 @@ class LifeApp:
         self.canvas.bind("<Button-3>", self._on_right_press)
         self.canvas.bind("<B3-Motion>", self._on_right_motion)
         self.canvas.bind("<ButtonRelease-3>", self._on_right_release)
+        self.canvas.bind("<MouseWheel>", self._on_wheel)
+        self.canvas.bind("<Button-4>", self._on_wheel_up)
+        self.canvas.bind("<Button-5>", self._on_wheel_down)
+        root.bind_all("<KeyPress-space>", self._on_space)
 
         self._rebuild_world()
         self._update_hud()
+        self._update_journal()
 
         now = time.monotonic()
         self._next_tick = now + TICK_MS / 1000.0
-        self._last_frame = now
         root.after(16, self._frame)
 
     # --- drawing ------------------------------------------------------
-    def _visible_cell_range(self):
-        cam_x, cam_y = self.engine.cam_x, self.engine.cam_y
-        wx0 = max(0, int(math.floor(-cam_x / CELL)))
-        wy0 = max(0, int(math.floor(-cam_y / CELL)))
-        wx1 = min(WORLD_W - 1, int(math.floor((VIEW_W - 1 - cam_x) / CELL)))
-        wy1 = min(WORLD_H - 1, int(math.floor((VIEW_H - 1 - cam_y) / CELL)))
-        return wx0, wy0, wx1, wy1
+    def _raise_layers(self):
+        c = self.canvas
+        c.tag_lower("grid")
+        c.tag_raise("cell")
+        c.tag_raise("firework")
+        c.tag_raise("hud")
+        c.tag_raise("journal_bg")
+        c.tag_raise("journal_text")
+
+    def _raise_overlays(self):
+        c = self.canvas
+        c.tag_raise("hud")
+        c.tag_raise("journal_bg")
+        c.tag_raise("journal_text")
 
     def _rebuild_world(self):
         c = self.canvas
-        for item in self._grid_items:
-            c.delete(item)
-        for item in self._cell_items:
-            c.delete(item)
-        self._grid_items = []
-        self._cell_items = []
+        c.delete("grid")
+        c.delete("cell")
 
-        cam_x, cam_y = self.engine.cam_x, self.engine.cam_y
-        wx0, wy0, wx1, wy1 = self._visible_cell_range()
+        eng = self.engine
+        cam_x, cam_y = eng.cam_x, eng.cam_y
+        scale = CELL * eng.zoom
 
-        # Grid lines inside the world only, visible portion.
-        x_start = cam_x + wx0 * CELL
-        x_end = cam_x + (min(WORLD_W, wx1 + 1)) * CELL
-        y_start = cam_y + wy0 * CELL
-        y_end = cam_y + (min(WORLD_H, wy1 + 1)) * CELL
-        for wx in range(wx0, min(WORLD_W, wx1 + 1) + 1):
-            x = cam_x + wx * CELL
-            if x_start <= x <= x_end and x < VIEW_W:
-                self._grid_items.append(c.create_line(
-                    x, y_start, x, y_end, fill=GRID, width=1))
-        for wy in range(wy0, min(WORLD_H, wy1 + 1) + 1):
-            y = cam_y + wy * CELL
-            if y_start <= y <= y_end and y < VIEW_H:
-                self._grid_items.append(c.create_line(
-                    x_start, y, x_end, y, fill=GRID, width=1))
-        self._raise_grid_lower()
+        # Infinite grid across the whole window.
+        first_wx = math.floor((0 - cam_x) / scale)
+        for wx in range(first_wx, first_wx + int(VIEW_W / scale) + 3):
+            x = cam_x + wx * scale
+            if -1 <= x <= VIEW_W + 1:
+                c.create_line(x, 0, x, VIEW_H, fill=GRID, width=1,
+                              tags=("grid",))
+        first_wy = math.floor((0 - cam_y) / scale)
+        for wy in range(first_wy, first_wy + int(VIEW_H / scale) + 3):
+            y = cam_y + wy * scale
+            if -1 <= y <= VIEW_H + 1:
+                c.create_line(0, y, VIEW_W, y, fill=GRID, width=1,
+                              tags=("grid",))
 
-        # Live cells in view.
-        for wx, wy in self.engine.cells:
+        # Live cells visible in the window (any integer coordinates).
+        wx0 = math.floor((0 - cam_x) / scale)
+        wx1 = math.floor((VIEW_W - cam_x) / scale)
+        wy0 = math.floor((0 - cam_y) / scale)
+        wy1 = math.floor((VIEW_H - cam_y) / scale)
+        for wx, wy in eng.cells:
             if wx < wx0 or wx > wx1 or wy < wy0 or wy > wy1:
                 continue
-            sx = wx * CELL + cam_x
-            sy = wy * CELL + cam_y
-            self._cell_items.append(c.create_rectangle(
-                sx + 1, sy + 1, sx + 15, sy + 15,
-                fill=ALIVE, outline="", width=0))
-        self._raise_cells()
-        self._raise_fireworks()
-
-    def _raise_grid_lower(self):
-        for item in self._grid_items:
-            self.canvas.tag_lower(item)
-
-    def _raise_cells(self):
-        for item in self._cell_items:
-            self.canvas.tag_raise(item)
-
-    def _raise_fireworks(self):
-        for item in self._firework_items:
-            self.canvas.tag_raise(item)
-        self.canvas.tag_raise("hud")
+            sx = cam_x + wx * scale
+            sy = cam_y + wy * scale
+            c.create_rectangle(
+                sx + 1, sy + 1, sx + scale - 1, sy + scale - 1,
+                fill=ALIVE, outline="", width=0, tags=("cell",))
+        self._raise_layers()
 
     def _update_hud(self):
         eng = self.engine
         text = (f"Создано: {eng.created}   Погибло: {eng.died}   "
                 f"Эпох: {eng.epochs}")
+        if eng.paused:
+            text += "   ПАУЗА"
         if text != self._hud_text:
             self._hud_text = text
             self.canvas.itemconfigure(self._hud_id, text=text)
-            self.canvas.tag_raise("hud")
+
+    def _update_journal(self):
+        lines = self.created_log[-JOURNAL_MAX:]
+        signature = tuple(lines)
+        if signature == self._journal_signature:
+            return
+        self._journal_signature = signature
+        c = self.canvas
+        c.delete("journal_bg")
+        c.delete("journal_text")
+        for k, (epoch, figure) in enumerate(lines):
+            text = f"эпоха {epoch} — {self.catalog.name(figure)}"
+            item = c.create_text(
+                1008, 12 + 20 * k, anchor="ne", text=text,
+                fill=FG, font=JOURNAL_FONT, tags=("journal_text",))
+            bbox = c.bbox(item)
+            if bbox:
+                c.create_rectangle(
+                    bbox[0] - 3, bbox[1] - 1, bbox[2] + 3, bbox[3] + 1,
+                    fill=BG, outline="", tags=("journal_bg",))
+        self._raise_overlays()
 
     # --- input --------------------------------------------------------
     def _on_left_press(self, event):
@@ -243,14 +261,54 @@ class LifeApp:
         self.right_down = False
         self.last_pan = None
 
+    def _on_wheel(self, event):
+        if event.delta == 0:
+            return "break"
+        steps = int(event.delta / 120)
+        if steps == 0:
+            steps = 1 if event.delta > 0 else -1
+        self.engine.zoom_at(steps, event.x, event.y)
+        self._rebuild_world()
+        return "break"
+
+    def _on_wheel_up(self, event):
+        self.engine.zoom_at(1, event.x, event.y)
+        self._rebuild_world()
+        return "break"
+
+    def _on_wheel_down(self, event):
+        self.engine.zoom_at(-1, event.x, event.y)
+        self._rebuild_world()
+        return "break"
+
+    def _on_space(self, event=None):
+        now = time.monotonic()
+        if not self.engine.paused:
+            self.engine.set_paused(True)
+            self._paused_at = now
+        else:
+            self.engine.set_paused(False)
+            if self._paused_at is not None:
+                delta = now - self._paused_at
+                for anim in self.fireworks:
+                    anim["start"] += delta
+                self._paused_at = None
+            self._next_tick = now + TICK_MS / 1000.0
+        self._update_hud()
+        return "break"
+
     # --- frame loop ---------------------------------------------------
     def _simulation_step(self):
         prev_events = len(self.engine.events)
         self.engine.step(1)
         new_events = self.engine.events[prev_events:]
         now = time.monotonic()
+        log_changed = False
         for ev in new_events:
-            if ev["type"] == "firework":
+            if ev["type"] == "created":
+                self.created_log.append((ev["epoch"], ev["figure"]))
+                log_changed = True
+            elif ev["type"] == "firework":
                 self.fireworks.append({
                     "figure": ev["figure"],
                     "epoch": ev["epoch"],
@@ -258,62 +316,64 @@ class LifeApp:
                 })
         self._rebuild_world()
         self._update_hud()
+        if log_changed:
+            self._update_journal()
 
     def _frame(self):
         now = time.monotonic()
         interval = TICK_MS / 1000.0
-        if now >= self._next_tick:
+        if not self.engine.paused and now >= self._next_tick:
             lag = now - self._next_tick
             if lag > 1.0:
                 # Skip catch-up steps: align timer to now minus remainder.
                 self._next_tick = now - (lag % interval)
             self._simulation_step()
             self._next_tick += interval
-        self._draw_fireworks(now)
+        if self.engine.paused and self._paused_at is not None:
+            anim_now = self._paused_at
+        else:
+            anim_now = now
+        self._draw_fireworks(anim_now)
         self.root.after(16, self._frame)
 
     # --- fireworks ----------------------------------------------------
-    def _draw_fireworks(self, now):
-        for item in self._firework_items:
-            self.canvas.delete(item)
-        self._firework_items = []
+    def _draw_fireworks(self, eff_now):
+        c = self.canvas
+        c.delete("firework")
 
         active = []
+        keep = []
         for anim in self.fireworks:
-            t = now - anim["start"]
+            t = eff_now - anim["start"]
             if t >= FIREWORK_DURATION:
                 continue
+            keep.append(anim)
             if t >= 0:
                 active.append((anim, t))
-        self._active_fireworks = active
-        self.fireworks = [a for a in self.fireworks
-                          if now - a["start"] < FIREWORK_DURATION]
+        self.fireworks = keep
 
-        c = self.canvas
-        for k, (anim, t) in enumerate(active):
+        for anim, t in active:
             epoch = anim["epoch"]
             for side, (ox, oy) in ((0, FIREWORK_LEFT), (1, FIREWORK_RIGHT)):
                 for i in range(FIREWORK_PARTICLES):
                     u = i / (FIREWORK_PARTICLES - 1)
-                    theta = -math.pi / 3.0 + (2.0 * math.pi / 3.0) * u
-                    if side == 1:
-                        theta += math.pi
+                    theta = (-2.0 * math.pi / 3.0) + (math.pi / 3.0) * u
                     z = i * GOLDEN + epoch * 0.137
                     frac = z - math.floor(z)
                     speed = 140.0 + 100.0 * frac
-                    px = ox + speed * math.cos(theta) * t
-                    py = oy + speed * math.sin(theta) * t + 120.0 * t * t
-                    color = PALETTE[(i + epoch) % 7]
-                    item = c.create_rectangle(
+                    vx = speed * math.cos(theta)
+                    vy = speed * math.sin(theta)
+                    if side == 1:
+                        vx = -vx
+                    px = ox + vx * t
+                    py = oy + vy * t + 120.0 * t * t
+                    color = PALETTE[(i + epoch) % 5]
+                    c.create_rectangle(
                         px - 2, py - 2, px + 2, py + 2,
-                        fill=color, outline="", width=0)
-                    self._firework_items.append(item)
-            name = self.catalog.name(anim["figure"])
-            item = c.create_text(
-                512, 300 + 28 * k, anchor="n", text=name,
-                fill=FIREWORK_FG, font=("Consolas", 15))
-            self._firework_items.append(item)
-        self._raise_fireworks()
+                        fill=color, outline="", width=0,
+                        tags=("firework",))
+        if active:
+            self._raise_overlays()
 
 
 def main(argv=None):
