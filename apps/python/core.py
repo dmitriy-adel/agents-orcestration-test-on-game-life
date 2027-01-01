@@ -1,4 +1,4 @@
-"""Deterministic engine and constants for Life (Python implementation).
+"""Deterministic engine and constants for Life v2 (Python implementation).
 
 Standard library only. No GUI imports here: the same core is used by the
 tkinter window and by the headless ``--check`` mode.
@@ -10,17 +10,13 @@ import math
 from collections import Counter
 from pathlib import Path
 
-WORLD_W = 200
-WORLD_H = 150
 CELL = 16
 VIEW_W = 1024
 VIEW_H = 768
 TICK_MS = 200
-CAMERA_START = (-1088, -816)
-CAMERA_MIN_X = -3040
-CAMERA_MAX_X = 864
-CAMERA_MIN_Y = -2240
-CAMERA_MAX_Y = 608
+ZOOM_LEVELS = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0)
+ZOOM_DEFAULT = 1.0
+CAMERA_START = (512.0, 384.0)
 BRUSH_RADIUS = 1
 BRUSH_STEP_PX = 2
 FIREWORK_AGE = 101
@@ -77,24 +73,23 @@ class Engine:
         self.instances = []
         self.events = []
         self.cam_x, self.cam_y = CAMERA_START
+        self.zoom = ZOOM_DEFAULT
+        self.paused = False
 
-    # --- manual edits -------------------------------------------------
+    # --- manual edits: infinite world, no boundaries ------------------
     def set_cells(self, cells):
         for x, y in cells:
-            x, y = int(x), int(y)
-            if 0 <= x < WORLD_W and 0 <= y < WORLD_H:
-                self.cells.add((x, y))
+            self.cells.add((int(x), int(y)))
 
     def paint_cell(self, wx, wy):
         for dx in range(-BRUSH_RADIUS, BRUSH_RADIUS + 1):
             for dy in range(-BRUSH_RADIUS, BRUSH_RADIUS + 1):
-                x, y = wx + dx, wy + dy
-                if 0 <= x < WORLD_W and 0 <= y < WORLD_H:
-                    self.cells.add((x, y))
+                self.cells.add((wx + dx, wy + dy))
 
     def paint_screen_point(self, sx, sy):
-        wx = math.floor((sx - self.cam_x) / CELL)
-        wy = math.floor((sy - self.cam_y) / CELL)
+        scale = CELL * self.zoom
+        wx = math.floor((sx - self.cam_x) / scale)
+        wy = math.floor((sy - self.cam_y) / scale)
         self.paint_cell(wx, wy)
 
     def stroke(self, points):
@@ -111,8 +106,28 @@ class Engine:
             px, py = qx, qy
 
     def pan(self, dx, dy):
-        self.cam_x = min(max(self.cam_x + dx, CAMERA_MIN_X), CAMERA_MAX_X)
-        self.cam_y = min(max(self.cam_y + dy, CAMERA_MIN_Y), CAMERA_MAX_Y)
+        self.cam_x += dx
+        self.cam_y += dy
+
+    def zoom_at(self, steps, sx, sy):
+        if steps == 0:
+            return
+        idx = min(range(len(ZOOM_LEVELS)),
+                  key=lambda i: abs(ZOOM_LEVELS[i] - self.zoom))
+        sign = 1 if steps > 0 else -1
+        for _ in range(abs(int(steps))):
+            ni = min(max(idx + sign, 0), len(ZOOM_LEVELS) - 1)
+            if ni == idx:
+                continue
+            wpx = (sx - self.cam_x) / self.zoom
+            wpy = (sy - self.cam_y) / self.zoom
+            idx = ni
+            self.zoom = ZOOM_LEVELS[idx]
+            self.cam_x = sx - wpx * self.zoom
+            self.cam_y = sy - wpy * self.zoom
+
+    def set_paused(self, value):
+        self.paused = bool(value)
 
     # --- simulation ---------------------------------------------------
     def _recognized(self):
@@ -154,15 +169,13 @@ class Engine:
         return [(cells, fid, x, y) for cells, (fid, x, y) in found.items()]
 
     def step(self, count=1):
-        for _ in range(max(0, int(count))):
+        if self.paused:
+            return
+        for _ in range(int(count)):
             self._one_step()
 
     def _one_step(self):
-        self.cells = {
-            (x, y)
-            for x, y in life_step(self.cells)
-            if 0 <= x < WORLD_W and 0 <= y < WORLD_H
-        }
+        self.cells = life_step(self.cells)
         self.epochs += 1
         epoch = self.epochs
 
@@ -229,7 +242,12 @@ class Engine:
                 {"figure": i["figure"], "age": i["age"], "x": i["x"], "y": i["y"]}
                 for i in self.instances
             ],
-            "camera": {"x": self.cam_x, "y": self.cam_y},
+            "camera": {
+                "x": round(self.cam_x, 3),
+                "y": round(self.cam_y, 3),
+                "zoom": self.zoom,
+            },
+            "paused": self.paused,
         }
 
 
@@ -247,7 +265,11 @@ def run_scenario(catalog, scenario):
         elif kind == "stroke":
             eng.stroke([(float(x), float(y)) for x, y in op["points"]])
         elif kind == "pan":
-            eng.pan(int(op["dx"]), int(op["dy"]))
+            eng.pan(float(op["dx"]), float(op["dy"]))
+        elif kind == "zoom":
+            eng.zoom_at(int(op["delta"]), float(op["x"]), float(op["y"]))
+        elif kind == "set_paused":
+            eng.set_paused(bool(op["value"]))
         elif kind == "step":
             eng.step(int(op.get("count", 1)))
         elif kind == "snapshot":
