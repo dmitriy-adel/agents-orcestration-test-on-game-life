@@ -1,0 +1,55 @@
+{
+  "name": "glider_move",
+  "description": "??????: ??????????? ? ????? ???, ???? ??????, ???? created.",
+  "ops": [
+    {
+      "op": "set_cells",
+      "cells": [
+        [
+          21,
+          20
+        ],
+        [
+          22,
+          21
+        ],
+        [
+          20,
+          22
+        ],
+        [
+          21,
+          22
+        ],
+        [
+          22,
+          22
+        ]
+      ]
+    },
+    {
+      "op": "step",
+      "count": 1
+    },
+    {
+      "op": "snapshot",
+      "label": "t1"
+    },
+    {
+      "op": "step",
+      "count": 3
+    },
+    {
+      "op": "snapshot",
+      "label": "t4"
+    },
+    {
+      "op": "step",
+      "count": 8
+    },
+    {
+      "op": "snapshot",
+      "label": "t12"
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "events": [
+    {
+      "age": 0,
+      "epoch": 6,
+      "figure": "block",
+      "type": "created",
+      "x": 30,
+      "y": 30
+    }
+  ],
+  "final": {
+    "camera": {
+      "x": -1088,
+      "y": -816
+    },
+    "cells": [
+      [
+        30,
+        30
+      ],
+      [
+        30,
+        31
+      ],
+      [
+        31,
+        30
+      ],
+      [
+        31,
+        31
+      ]
+    ],
+    "created": 1,
+    "died": 0,
+    "epochs": 6,
+    "instances": [
+      {
+        "age": 0,
+        "figure": "block",
+        "x": 30,
+        "y": 30
+      }
+    ]
+  },
+  "scenario": "created_after_start",
+  "snapshots": {
+    "after": {
+      "camera": {
+        "x": -1088,
+        "y": -816
+      },
+      "cells": [
+        [
+          30,
+          30
+        ],
+        [
+          30,
+          31
+        ],
+        [
+          31,
+          30
+        ],
+        [
+          31,
+          31
+        ]
+      ],
+      "created": 1,
+      "died": 0,
+      "epochs": 6,
+      "instances": [
+        {
+          "age": 0,
+          "figure": "block",
+          "x": 30,
+          "y": 30
+        }
+      ]
+    },
+    "before": {
+      "camera": {
+        "x": -1088,
+        "y": -816
+      },
+      "cells": [],
+      "created": 0,
+      "died": 0,
+      "epochs": 5,
+      "instances": []
+    }
+  }
+}
