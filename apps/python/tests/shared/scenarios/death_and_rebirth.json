@@ -1,0 +1,81 @@
+{
+  "name": "death_and_rebirth",
+  "description": "?????? ???????????? ?????? ??? ??????? ????? ?????? ? ????????? ????????????? ????????? ????? ?????????.",
+  "ops": [
+    {
+      "op": "set_cells",
+      "cells": [
+        [
+          10,
+          10
+        ],
+        [
+          11,
+          10
+        ],
+        [
+          10,
+          11
+        ],
+        [
+          11,
+          11
+        ]
+      ]
+    },
+    {
+      "op": "step",
+      "count": 1
+    },
+    {
+      "op": "snapshot",
+      "label": "alive1"
+    },
+    {
+      "op": "set_cells",
+      "cells": [
+        [
+          12,
+          10
+        ]
+      ]
+    },
+    {
+      "op": "step",
+      "count": 1
+    },
+    {
+      "op": "snapshot",
+      "label": "broken"
+    },
+    {
+      "op": "set_cells",
+      "cells": [
+        [
+          30,
+          30
+        ],
+        [
+          31,
+          30
+        ],
+        [
+          30,
+          31
+        ],
+        [
+          31,
+          31
+        ]
+      ]
+    },
+    {
+      "op": "step",
+      "count": 1
+    },
+    {
+      "op": "snapshot",
+      "label": "reborn"
+    }
+  ]
+}
