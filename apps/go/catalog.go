@@ -138,14 +138,18 @@ func sortPoints(points []Point) {
 	})
 }
 
+func writeKeyPoint(buf []byte, p Point) {
+	binary.LittleEndian.PutUint64(buf[0:8], uint64(int64(p.X)))
+	binary.LittleEndian.PutUint64(buf[8:16], uint64(int64(p.Y)))
+}
+
 // relativeKey encodes sorted points relative to the origin.
 func relativeKey(points []Point) string {
 	var b strings.Builder
-	b.Grow(len(points) * 8)
-	var buf [8]byte
+	b.Grow(len(points) * 16)
+	var buf [16]byte
 	for _, p := range points {
-		binary.LittleEndian.PutUint32(buf[0:4], uint32(int32(p.X)))
-		binary.LittleEndian.PutUint32(buf[4:8], uint32(int32(p.Y)))
+		writeKeyPoint(buf[:], p)
 		b.Write(buf[:])
 	}
 	return b.String()
@@ -158,11 +162,10 @@ func cellsKey(cells []Point) string {
 	copy(cp, cells)
 	sortPoints(cp)
 	var b strings.Builder
-	b.Grow(len(cp) * 8)
-	var buf [8]byte
+	b.Grow(len(cp) * 16)
+	var buf [16]byte
 	for _, p := range cp {
-		binary.LittleEndian.PutUint32(buf[0:4], uint32(int32(p.X)))
-		binary.LittleEndian.PutUint32(buf[4:8], uint32(int32(p.Y)))
+		writeKeyPoint(buf[:], p)
 		b.Write(buf[:])
 	}
 	return b.String()
@@ -171,11 +174,10 @@ func cellsKey(cells []Point) string {
 // placementKey encodes an anchor plus a variant's sorted relative cells.
 func placementKey(anchor Point, rel []Point) string {
 	var b strings.Builder
-	b.Grow(len(rel) * 8)
-	var buf [8]byte
+	b.Grow(len(rel) * 16)
+	var buf [16]byte
 	for _, p := range rel {
-		binary.LittleEndian.PutUint32(buf[0:4], uint32(int32(anchor.X+p.X)))
-		binary.LittleEndian.PutUint32(buf[4:8], uint32(int32(anchor.Y+p.Y)))
+		writeKeyPoint(buf[:], Point{X: anchor.X + p.X, Y: anchor.Y + p.Y})
 		b.Write(buf[:])
 	}
 	return b.String()
