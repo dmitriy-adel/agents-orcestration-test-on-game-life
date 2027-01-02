@@ -1,0 +1,187 @@
+{
+  "events": [
+    {
+      "age": 0,
+      "epoch": 1,
+      "figure": "glider",
+      "type": "created",
+      "x": 20,
+      "y": 21
+    },
+    {
+      "age": 101,
+      "epoch": 102,
+      "figure": "glider",
+      "type": "firework",
+      "x": 45,
+      "y": 46
+    }
+  ],
+  "final": {
+    "camera": {
+      "x": 512.0,
+      "y": 384.0,
+      "zoom": 1.0
+    },
+    "cells": [
+      [
+        47,
+        47
+      ],
+      [
+        47,
+        49
+      ],
+      [
+        48,
+        48
+      ],
+      [
+        48,
+        49
+      ],
+      [
+        49,
+        48
+      ]
+    ],
+    "created": 1,
+    "died": 0,
+    "epochs": 107,
+    "instances": [
+      {
+        "age": 106,
+        "figure": "glider",
+        "x": 47,
+        "y": 47
+      }
+    ],
+    "paused": false
+  },
+  "scenario": "firework_threshold",
+  "snapshots": {
+    "age100": {
+      "camera": {
+        "x": 512.0,
+        "y": 384.0,
+        "zoom": 1.0
+      },
+      "cells": [
+        [
+          45,
+          46
+        ],
+        [
+          46,
+          47
+        ],
+        [
+          46,
+          48
+        ],
+        [
+          47,
+          46
+        ],
+        [
+          47,
+          47
+        ]
+      ],
+      "created": 1,
+      "died": 0,
+      "epochs": 101,
+      "instances": [
+        {
+          "age": 100,
+          "figure": "glider",
+          "x": 45,
+          "y": 46
+        }
+      ],
+      "paused": false
+    },
+    "age101": {
+      "camera": {
+        "x": 512.0,
+        "y": 384.0,
+        "zoom": 1.0
+      },
+      "cells": [
+        [
+          45,
+          47
+        ],
+        [
+          46,
+          48
+        ],
+        [
+          47,
+          46
+        ],
+        [
+          47,
+          47
+        ],
+        [
+          47,
+          48
+        ]
+      ],
+      "created": 1,
+      "died": 0,
+      "epochs": 102,
+      "instances": [
+        {
+          "age": 101,
+          "figure": "glider",
+          "x": 45,
+          "y": 46
+        }
+      ],
+      "paused": false
+    },
+    "later": {
+      "camera": {
+        "x": 512.0,
+        "y": 384.0,
+        "zoom": 1.0
+      },
+      "cells": [
+        [
+          47,
+          47
+        ],
+        [
+          47,
+          49
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          49
+        ],
+        [
+          49,
+          48
+        ]
+      ],
+      "created": 1,
+      "died": 0,
+      "epochs": 107,
+      "instances": [
+        {
+          "age": 106,
+          "figure": "glider",
+          "x": 47,
+          "y": 47
+        }
+      ],
+      "paused": false
+    }
+  }
+}

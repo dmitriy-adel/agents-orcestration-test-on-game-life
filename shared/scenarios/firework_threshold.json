@@ -1,0 +1,55 @@
+{
+  "name": "firework_threshold",
+  "description": "????? 100 ???????? ????? ??? ??????????, ??????? ? ???????? 101 ???? ???? ?????????, ????? ?? ?? ???????????.",
+  "ops": [
+    {
+      "op": "set_cells",
+      "cells": [
+        [
+          21,
+          20
+        ],
+        [
+          22,
+          21
+        ],
+        [
+          20,
+          22
+        ],
+        [
+          21,
+          22
+        ],
+        [
+          22,
+          22
+        ]
+      ]
+    },
+    {
+      "op": "step",
+      "count": 101
+    },
+    {
+      "op": "snapshot",
+      "label": "age100"
+    },
+    {
+      "op": "step",
+      "count": 1
+    },
+    {
+      "op": "snapshot",
+      "label": "age101"
+    },
+    {
+      "op": "step",
+      "count": 5
+    },
+    {
+      "op": "snapshot",
+      "label": "later"
+    }
+  ]
+}

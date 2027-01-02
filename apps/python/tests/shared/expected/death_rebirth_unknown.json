@@ -1,0 +1,310 @@
+{
+  "events": [
+    {
+      "age": 0,
+      "epoch": 6,
+      "figure": "block",
+      "type": "created",
+      "x": 10,
+      "y": 10
+    },
+    {
+      "age": 0,
+      "epoch": 7,
+      "figure": "block",
+      "type": "died",
+      "x": 10,
+      "y": 10
+    },
+    {
+      "age": 0,
+      "epoch": 8,
+      "figure": "block",
+      "type": "created",
+      "x": 30,
+      "y": 30
+    }
+  ],
+  "final": {
+    "camera": {
+      "x": 512.0,
+      "y": 384.0,
+      "zoom": 1.0
+    },
+    "cells": [
+      [
+        30,
+        30
+      ],
+      [
+        30,
+        31
+      ],
+      [
+        31,
+        30
+      ],
+      [
+        31,
+        31
+      ],
+      [
+        60,
+        60
+      ],
+      [
+        61,
+        59
+      ],
+      [
+        61,
+        61
+      ],
+      [
+        62,
+        59
+      ],
+      [
+        62,
+        61
+      ],
+      [
+        63,
+        60
+      ]
+    ],
+    "created": 2,
+    "died": 1,
+    "epochs": 10,
+    "instances": [
+      {
+        "age": 2,
+        "figure": "block",
+        "x": 30,
+        "y": 30
+      }
+    ],
+    "paused": false
+  },
+  "scenario": "death_rebirth_unknown",
+  "snapshots": {
+    "after": {
+      "camera": {
+        "x": 512.0,
+        "y": 384.0,
+        "zoom": 1.0
+      },
+      "cells": [
+        [
+          30,
+          30
+        ],
+        [
+          30,
+          31
+        ],
+        [
+          31,
+          30
+        ],
+        [
+          31,
+          31
+        ],
+        [
+          60,
+          60
+        ],
+        [
+          61,
+          59
+        ],
+        [
+          61,
+          61
+        ],
+        [
+          62,
+          59
+        ],
+        [
+          62,
+          61
+        ],
+        [
+          63,
+          60
+        ]
+      ],
+      "created": 2,
+      "died": 1,
+      "epochs": 10,
+      "instances": [
+        {
+          "age": 2,
+          "figure": "block",
+          "x": 30,
+          "y": 30
+        }
+      ],
+      "paused": false
+    },
+    "alive1": {
+      "camera": {
+        "x": 512.0,
+        "y": 384.0,
+        "zoom": 1.0
+      },
+      "cells": [
+        [
+          10,
+          10
+        ],
+        [
+          10,
+          11
+        ],
+        [
+          11,
+          10
+        ],
+        [
+          11,
+          11
+        ]
+      ],
+      "created": 1,
+      "died": 0,
+      "epochs": 6,
+      "instances": [
+        {
+          "age": 0,
+          "figure": "block",
+          "x": 10,
+          "y": 10
+        }
+      ],
+      "paused": false
+    },
+    "before": {
+      "camera": {
+        "x": 512.0,
+        "y": 384.0,
+        "zoom": 1.0
+      },
+      "cells": [],
+      "created": 0,
+      "died": 0,
+      "epochs": 5,
+      "instances": [],
+      "paused": false
+    },
+    "broken": {
+      "camera": {
+        "x": 512.0,
+        "y": 384.0,
+        "zoom": 1.0
+      },
+      "cells": [
+        [
+          10,
+          10
+        ],
+        [
+          10,
+          11
+        ],
+        [
+          11,
+          9
+        ],
+        [
+          12,
+          10
+        ],
+        [
+          12,
+          11
+        ]
+      ],
+      "created": 1,
+      "died": 1,
+      "epochs": 7,
+      "instances": [],
+      "paused": false
+    },
+    "reborn": {
+      "camera": {
+        "x": 512.0,
+        "y": 384.0,
+        "zoom": 1.0
+      },
+      "cells": [
+        [
+          10,
+          10
+        ],
+        [
+          11,
+          9
+        ],
+        [
+          12,
+          10
+        ],
+        [
+          30,
+          30
+        ],
+        [
+          30,
+          31
+        ],
+        [
+          31,
+          30
+        ],
+        [
+          31,
+          31
+        ],
+        [
+          61,
+          59
+        ],
+        [
+          61,
+          60
+        ],
+        [
+          61,
+          61
+        ],
+        [
+          62,
+          59
+        ],
+        [
+          62,
+          60
+        ],
+        [
+          62,
+          61
+        ]
+      ],
+      "created": 2,
+      "died": 1,
+      "epochs": 8,
+      "instances": [
+        {
+          "age": 0,
+          "figure": "block",
+          "x": 30,
+          "y": 30
+        }
+      ],
+      "paused": false
+    }
+  }
+}
